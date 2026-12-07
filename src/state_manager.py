@@ -24,7 +24,6 @@ SESSION_DEFAULTS = {
     "last_selected_chunk": "",
     "last_rejected_chunk": "",
     "support_hint": "",
-    "support_translation_visible": False,
     "processing": False,
 }
 
@@ -60,7 +59,6 @@ def start_puzzle(goal_text: str, source_lang: str, target_lang: str, puzzle: dic
     st.session_state.last_selected_chunk = ""
     st.session_state.last_rejected_chunk = ""
     st.session_state.support_hint = ""
-    st.session_state.support_translation_visible = False
     st.session_state.processing = False
     sync_local_step()
     st.session_state.step = 1

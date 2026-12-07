@@ -211,7 +211,7 @@ def render_puzzle_area(llm):
                             _rerun_fragment()
                     with hint_col:
                         with st.popover("💡 Support", use_container_width=True):
-                            st.caption("Support stays hidden until you ask for it.")
+                            st.caption("Hints and chunk reveals stay hidden until you ask.")
                             next_index = len(st.session_state.current_sentence)
                             next_chunk = (
                                 st.session_state.correct_words[next_index]
@@ -231,16 +231,6 @@ def render_puzzle_area(llm):
                                         next_chunk,
                                         st.session_state.last_rejected_chunk,
                                     )
-                                _rerun_fragment()
-                            if st.button(
-                                "Hide current meaning"
-                                if st.session_state.support_translation_visible
-                                else "Show current meaning",
-                                use_container_width=True,
-                            ):
-                                st.session_state.support_translation_visible = (
-                                    not st.session_state.support_translation_visible
-                                )
                                 _rerun_fragment()
                             if st.button(
                                 "Hide next chunk"
