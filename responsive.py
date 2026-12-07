@@ -191,6 +191,14 @@ footer {
     color: var(--wf-muted);
 }
 
+.st-key-workspace-header [data-testid="stProgress"] {
+    margin-top: -0.35rem;
+}
+
+.st-key-workspace-header [data-testid="stProgress"] > div {
+    height: 5px;
+}
+
 .st-key-goal-panel,
 .st-key-translation-panel,
 .st-key-puzzle-card {

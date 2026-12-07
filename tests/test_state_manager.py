@@ -37,7 +37,7 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(self.state.step, 1)
         self.assertEqual(self.state.candidates, ["I", "You"])
         self.assertEqual(self.state.translation, "(Start Here)")
-        self.assertEqual(self.state.ghost_text, "I want to")
+        self.assertEqual(self.state.ghost_text, "I")
 
     def test_local_step_advances_without_changing_route(self):
         puzzle = {

@@ -78,7 +78,7 @@ def sync_local_step():
 
     if step_index < len(correct_words):
         st.session_state.ghost_text = join_chunks(
-            correct_words[step_index:],
+            correct_words[step_index:step_index + 1],
             target_lang,
         )
     else:

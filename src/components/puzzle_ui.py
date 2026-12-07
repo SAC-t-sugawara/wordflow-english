@@ -64,6 +64,7 @@ def render_puzzle_area(llm):
                 f"<div class='wf-progress-label'>PUZZLE IN PROGRESS · {progress}/{total}</div>",
                 unsafe_allow_html=True,
             )
+            st.progress(progress / total)
         with col_new:
             if st.button("New puzzle", use_container_width=True):
                 reset_session_state()
@@ -157,21 +158,22 @@ def render_puzzle_area(llm):
                             st.session_state.show_ghost = not st.session_state.show_ghost
                             _rerun_fragment()
                     with finish_col:
+                        is_complete = (
+                            len(st.session_state.current_sentence)
+                            >= len(st.session_state.correct_words)
+                        )
                         if st.button(
-                            "Finish ✓",
+                            "Finish ✓" if is_complete else "Check now ✓",
                             type="primary",
                             use_container_width=True,
-                            disabled=(
-                                not st.session_state.current_sentence
-                                or len(st.session_state.current_sentence)
-                                < len(st.session_state.correct_words)
-                            ),
+                            disabled=not st.session_state.current_sentence,
                         ):
                             with st.spinner("Your AI teacher is reviewing…"):
                                 st.session_state.feedback = generate_feedback(
                                     llm,
                                     st.session_state.goal_text,
                                     st.session_state.current_sentence,
+                                    is_complete,
                                 )
                             st.session_state.step = 2
                             st.rerun()
@@ -193,14 +195,19 @@ def render_puzzle_area(llm):
 
 
 def render_completion_screen():
+    is_complete = (
+        len(st.session_state.current_sentence)
+        >= len(st.session_state.correct_words)
+    )
     target_lang = st.session_state.get("target_lang", "English (英語)")
-    st.balloons()
+    if is_complete:
+        st.balloons()
     st.markdown(
-        """
+        f"""
         <div class="wf-hero wf-complete-hero">
-          <div class="wf-eyebrow">PUZZLE COMPLETE</div>
-          <h1>Nicely built.</h1>
-          <p>Here is what you created and what to notice next.</p>
+          <div class="wf-eyebrow">{"PUZZLE COMPLETE" if is_complete else "CHECKING YOUR PROGRESS"}</div>
+          <h1>{"Nicely built." if is_complete else "Good progress."}</h1>
+          <p>{"Here is what you created and what to notice next." if is_complete else "Review what you have built so far, then continue when you are ready."}</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -222,6 +229,10 @@ def render_completion_screen():
     app_url = "https://wordflow-english.streamlit.app/"
     tweet_text = (
         "🧩 I completed a WordFlow puzzle!\n\n"
+        if is_complete
+        else "🧩 I am making progress on a WordFlow puzzle!\n\n"
+    )
+    tweet_text += (
         f"Goal: {st.session_state.goal_text}\n"
         f"Sentence: {join_chunks(st.session_state.current_sentence, target_lang)}\n\n"
         "#WordFlow"
@@ -232,16 +243,23 @@ def render_completion_screen():
     )
     reset_col, share_col = st.columns(2, gap="small")
     with reset_col:
-        if st.button("Create another puzzle", type="primary", use_container_width=True):
-            reset_session_state()
-            for key in [
-                "input_text_key",
-                "stt_goal",
-                "stt_goal_output",
-                "last_voice_text",
-                "random_preset",
-            ]:
-                st.session_state.pop(key, None)
+        if st.button(
+            "Continue puzzle" if not is_complete else "Create another puzzle",
+            type="primary",
+            use_container_width=True,
+        ):
+            if not is_complete:
+                st.session_state.step = 1
+            else:
+                reset_session_state()
+                for key in [
+                    "input_text_key",
+                    "stt_goal",
+                    "stt_goal_output",
+                    "last_voice_text",
+                    "random_preset",
+                ]:
+                    st.session_state.pop(key, None)
             st.rerun()
     with share_col:
         st.link_button("Share on X", share_url, use_container_width=True)

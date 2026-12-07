@@ -241,15 +241,22 @@ Rules:
         raise RuntimeError("The puzzle could not be prepared. Please try again.") from e
 
 
-def generate_feedback(client_obj, goal_text, sentence_words):
+def generate_feedback(client_obj, goal_text, sentence_words, is_complete: bool = True):
     src_lang, tgt_lang = _get_langs()
     user_sentence = join_chunks(sentence_words, tgt_lang)
     if not user_sentence:
         return "No sentence created."
 
+    completion_status = (
+        "The learner has completed the intended puzzle."
+        if is_complete
+        else "The learner stopped midway and wants feedback on this partial sentence."
+    )
     prompt = f"""You are a strict but friendly language teacher.
 The user tried to translate the {src_lang} "Goal" into {tgt_lang}, but their "Sentence" might be completely wrong.
 Score their sentence (0-100), explain the mistakes clearly in {src_lang}, and MUST provide the correct translation in {tgt_lang}.
+{completion_status}
+If it is partial, say what is already good, what is missing, and how the sentence could continue.
 IMPORTANT: Start your response exactly with "【Score & Feedback】".
 
 Goal ({src_lang}): {goal_text}
