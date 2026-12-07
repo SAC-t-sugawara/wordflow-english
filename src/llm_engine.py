@@ -346,3 +346,42 @@ Rules:
     except Exception as e:
         error_logger.error(f"Gemini API Error (learning_hint): {e}")
         return learning_hint(source_label, kind="retry")
+
+
+def translate_partial_sentence(
+    client_obj,
+    sentence_words: list[str],
+) -> str:
+    src_lang, tgt_lang = _get_langs()
+    sentence = join_chunks(sentence_words, tgt_lang)
+    if not sentence:
+        return "(Start Here)"
+
+    prompt = f"""Translate this incomplete {tgt_lang} sentence into {src_lang}.
+Keep the incompleteness visible instead of completing it for the learner.
+Output only one short {src_lang} translation line.
+
+{tgt_lang}: {sentence}
+{src_lang}: """
+    try:
+        response = client_obj.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.15,
+                max_output_tokens=80,
+            ),
+        )
+        translation = response.text.strip()
+        log_event(
+            "translate_partial_sentence",
+            {"sentence": sentence, "src": src_lang, "tgt": tgt_lang},
+            {"translation": translation},
+        )
+        return translation
+    except Exception as e:
+        error_logger.error(f"Gemini API Error (translate_partial): {e}")
+        return learning_hint(
+            st.session_state.get("source_lang", "English (英語)"),
+            kind="retry",
+        )

@@ -11,6 +11,7 @@ from src.llm_engine import (
     generate_feedback,
     generate_learning_hint,
     generate_puzzle,
+    translate_partial_sentence,
 )
 from src.language_utils import join_chunks, learning_hint
 from src.state_manager import reset_session_state, select_candidate, sync_local_step
@@ -41,14 +42,21 @@ def _replace_route(llm):
     st.session_state.selection_feedback = ""
     try:
         puzzle = generate_puzzle(llm, st.session_state.goal_text, current_sentence)
-    except RuntimeError as error:
-        st.session_state.error_message = str(error)
-        st.session_state.candidates = []
-        return False
+    except (InvalidPuzzlePathError, RuntimeError):
+        st.session_state.route_is_fallback = True
+        st.session_state.error_message = ""
+        sync_local_step()
+        st.session_state.translation = translate_partial_sentence(llm, current_sentence)
+        st.session_state.selection_feedback = learning_hint(
+            st.session_state.get("source_lang", "English (英語)"),
+            kind="action",
+        )
+        return True
 
     st.session_state.correct_words = puzzle["chunks"]
     st.session_state.candidate_plan = puzzle["candidate_plan"]
     st.session_state.translation_plan = puzzle["translation_plan"]
+    st.session_state.route_is_fallback = False
     sync_local_step()
     st.toast("A new continuation is ready.", icon="🔄")
     return True
@@ -61,22 +69,40 @@ def _try_alternative(llm, word: str) -> bool:
     try:
         puzzle = generate_puzzle(llm, st.session_state.goal_text, alternative_sentence)
     except InvalidPuzzlePathError:
+        st.session_state.current_sentence = alternative_sentence
+        st.session_state.route_is_fallback = True
         sync_local_step()
+        st.session_state.translation = translate_partial_sentence(llm, alternative_sentence)
         st.session_state.selection_feedback = learning_hint(
             source_lang,
             kind="feedback",
             word=word,
         )
-        st.session_state.last_selected_chunk = ""
-        return False
+        st.session_state.last_selected_chunk = word
+        st.session_state.last_rejected_chunk = word
+        st.session_state.support_hint = ""
+        st.session_state.show_ghost = False
+        st.session_state.error_message = ""
+        if len(st.session_state.current_sentence) >= len(st.session_state.correct_words):
+            st.session_state.selection_feedback = ""
+        return True
     except RuntimeError:
+        st.session_state.current_sentence = alternative_sentence
+        st.session_state.route_is_fallback = True
         sync_local_step()
+        st.session_state.translation = translate_partial_sentence(llm, alternative_sentence)
         st.session_state.selection_feedback = learning_hint(
             source_lang,
             kind="retry",
         )
-        st.session_state.last_selected_chunk = ""
-        return False
+        st.session_state.last_selected_chunk = word
+        st.session_state.last_rejected_chunk = word
+        st.session_state.support_hint = ""
+        st.session_state.show_ghost = False
+        st.session_state.error_message = ""
+        if len(st.session_state.current_sentence) >= len(st.session_state.correct_words):
+            st.session_state.selection_feedback = ""
+        return True
 
     st.session_state.current_sentence = alternative_sentence
     st.session_state.correct_words = puzzle["chunks"]
@@ -88,9 +114,28 @@ def _try_alternative(llm, word: str) -> bool:
     st.session_state.last_rejected_chunk = ""
     st.session_state.support_hint = ""
     st.session_state.show_ghost = False
+    st.session_state.route_is_fallback = False
     sync_local_step()
     st.toast("That works too — continuing with your sentence.", icon="✅")
     return True
+
+
+def _append_fallback_choice(llm, word: str):
+    st.session_state.current_sentence.append(word)
+    sync_local_step()
+    st.session_state.translation = translate_partial_sentence(
+        llm,
+        st.session_state.current_sentence,
+    )
+    st.session_state.route_is_fallback = True
+    st.session_state.selection_feedback = ""
+    st.session_state.last_selected_chunk = word
+    st.session_state.last_rejected_chunk = word
+    st.session_state.show_ghost = False
+    st.session_state.support_hint = ""
+    st.session_state.error_message = ""
+    if len(st.session_state.current_sentence) >= len(st.session_state.correct_words):
+        st.session_state.selection_feedback = ""
 
 
 @st.fragment
@@ -187,7 +232,10 @@ def render_puzzle_area(llm):
                                         key=f"candidate_{len(st.session_state.current_sentence)}_{index}_{word}",
                                         use_container_width=True,
                                     ):
-                                        if not select_candidate(word):
+                                        if st.session_state.route_is_fallback:
+                                            with st.spinner("Updating the meaning…"):
+                                                _append_fallback_choice(llm, word)
+                                        elif not select_candidate(word):
                                             with st.spinner("Checking if that sentence also works…"):
                                                 _try_alternative(llm, word)
                                         _rerun_fragment()
@@ -207,7 +255,14 @@ def render_puzzle_area(llm):
                             st.session_state.selection_feedback = ""
                             st.session_state.last_selected_chunk = ""
                             st.session_state.last_rejected_chunk = ""
-                            _replace_route(llm)
+                            if st.session_state.route_is_fallback:
+                                sync_local_step()
+                                st.session_state.translation = translate_partial_sentence(
+                                    llm,
+                                    st.session_state.current_sentence,
+                                )
+                            else:
+                                _replace_route(llm)
                             _rerun_fragment()
                     with hint_col:
                         with st.popover("💡 Support", use_container_width=True):

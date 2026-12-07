@@ -110,6 +110,13 @@ class PuzzleGenerationTests(unittest.TestCase):
 
         self.assertNotIn("See", hint)
 
+    def test_partial_translation_keeps_the_incomplete_path_available(self):
+        client = FakeTextClient("あなたは～ですか")
+        with patch.object(llm_engine, "_get_langs", return_value=("Japanese", "English")):
+            translation = llm_engine.translate_partial_sentence(client, ["Can", "you"])
+
+        self.assertEqual(translation, "あなたは～ですか")
+
 
 if __name__ == "__main__":
     unittest.main()
