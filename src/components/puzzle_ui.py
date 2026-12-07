@@ -6,7 +6,12 @@ import streamlit as st
 from responsive import columns_nowrap
 from src.components.goal_ui import render_current_goal
 from src.components.trans_ui import render_translation_area
-from src.llm_engine import InvalidPuzzlePathError, generate_feedback, generate_puzzle
+from src.llm_engine import (
+    InvalidPuzzlePathError,
+    generate_feedback,
+    generate_learning_hint,
+    generate_puzzle,
+)
 from src.language_utils import join_chunks, learning_hint
 from src.state_manager import reset_session_state, select_candidate, sync_local_step
 
@@ -59,7 +64,7 @@ def _try_alternative(llm, word: str) -> bool:
         sync_local_step()
         st.session_state.selection_feedback = learning_hint(
             source_lang,
-            kind="meaning",
+            kind="feedback",
             word=word,
         )
         st.session_state.last_selected_chunk = ""
@@ -80,6 +85,9 @@ def _try_alternative(llm, word: str) -> bool:
     st.session_state.error_message = ""
     st.session_state.selection_feedback = ""
     st.session_state.last_selected_chunk = word
+    st.session_state.last_rejected_chunk = ""
+    st.session_state.support_hint = ""
+    st.session_state.show_ghost = False
     sync_local_step()
     st.toast("That works too — continuing with your sentence.", icon="✅")
     return True
@@ -181,11 +189,7 @@ def render_puzzle_area(llm):
                                     ):
                                         if not select_candidate(word):
                                             with st.spinner("Checking if that sentence also works…"):
-                                                if not _try_alternative(llm, word):
-                                                    st.toast(
-                                                        "Not quite — try another chunk.",
-                                                        icon="💡",
-                                                    )
+                                                _try_alternative(llm, word)
                                         _rerun_fragment()
                 elif not st.session_state.error_message:
                     st.success("Your sentence has reached the end. Review it or finish the puzzle.")
@@ -202,13 +206,51 @@ def render_puzzle_area(llm):
                             st.session_state.error_message = ""
                             st.session_state.selection_feedback = ""
                             st.session_state.last_selected_chunk = ""
+                            st.session_state.last_rejected_chunk = ""
                             _replace_route(llm)
                             _rerun_fragment()
                     with hint_col:
-                        hint_label = "◉ Hide hint" if st.session_state.show_ghost else "💡 Hint"
-                        if st.button(hint_label, use_container_width=True):
-                            st.session_state.show_ghost = not st.session_state.show_ghost
-                            _rerun_fragment()
+                        with st.popover("💡 Support", use_container_width=True):
+                            st.caption("Support stays hidden until you ask for it.")
+                            next_index = len(st.session_state.current_sentence)
+                            next_chunk = (
+                                st.session_state.correct_words[next_index]
+                                if next_index < len(st.session_state.correct_words)
+                                else ""
+                            )
+                            if st.button(
+                                "Give me a gentle hint",
+                                use_container_width=True,
+                                disabled=not next_chunk,
+                            ):
+                                with st.spinner("Preparing a small nudge…"):
+                                    st.session_state.support_hint = generate_learning_hint(
+                                        llm,
+                                        st.session_state.goal_text,
+                                        st.session_state.current_sentence,
+                                        next_chunk,
+                                        st.session_state.last_rejected_chunk,
+                                    )
+                                _rerun_fragment()
+                            if st.button(
+                                "Hide current meaning"
+                                if st.session_state.support_translation_visible
+                                else "Show current meaning",
+                                use_container_width=True,
+                            ):
+                                st.session_state.support_translation_visible = (
+                                    not st.session_state.support_translation_visible
+                                )
+                                _rerun_fragment()
+                            if st.button(
+                                "Hide next chunk"
+                                if st.session_state.show_ghost
+                                else "Reveal next chunk",
+                                use_container_width=True,
+                                disabled=not next_chunk,
+                            ):
+                                st.session_state.show_ghost = not st.session_state.show_ghost
+                                _rerun_fragment()
                     with finish_col:
                         is_complete = (
                             len(st.session_state.current_sentence)
@@ -242,6 +284,9 @@ def render_puzzle_area(llm):
                         st.session_state.current_sentence.extend(manual_word.strip().split())
                         st.session_state.selection_feedback = ""
                         st.session_state.last_selected_chunk = manual_word.strip()
+                        st.session_state.last_rejected_chunk = ""
+                        st.session_state.support_hint = ""
+                        st.session_state.show_ghost = False
                         with st.spinner("Adapting the puzzle to your sentence…"):
                             _replace_route(llm)
                         _rerun_fragment()

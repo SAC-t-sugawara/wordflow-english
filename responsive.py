@@ -186,6 +186,15 @@ footer {
     margin-bottom: 0.4rem;
 }
 
+.st-key-workspace-header [data-testid="stButton"] {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.st-key-workspace-header [data-testid="stButton"] button {
+    width: min(100%, 170px) !important;
+}
+
 .wf-progress-label {
     padding-top: 0.85rem;
     color: var(--wf-muted);

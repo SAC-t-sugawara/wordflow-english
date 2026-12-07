@@ -36,6 +36,15 @@ class FakeClient:
         self.models = FakeModels(payload)
 
 
+class FakeTextClient:
+    def __init__(self, text):
+        self.models = type(
+            "Models",
+            (),
+            {"generate_content": lambda self, **kwargs: type("Response", (), {"text": text})()},
+        )()
+
+
 class PuzzleGenerationTests(unittest.TestCase):
     def setUp(self):
         llm_engine._generate_puzzle_cached.clear()
@@ -87,6 +96,19 @@ class PuzzleGenerationTests(unittest.TestCase):
     def test_exception_remains_importable_after_streamlit_hot_reload(self):
         reloaded = importlib.reload(llm_engine)
         self.assertTrue(hasattr(reloaded, "InvalidPuzzlePathError"))
+
+    def test_learning_hint_does_not_reveal_the_next_chunk(self):
+        client = FakeTextClient("The next word is See, so choose it.")
+        with patch.object(llm_engine, "_get_langs", return_value=("English", "English")):
+            hint = llm_engine.generate_learning_hint(
+                client,
+                "Let’s meet again.",
+                [],
+                "See",
+                "",
+            )
+
+        self.assertNotIn("See", hint)
 
 
 if __name__ == "__main__":

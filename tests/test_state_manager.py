@@ -88,7 +88,7 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(self.state.current_sentence, [])
         self.assertEqual(
             self.state.selection_feedback,
-            "ヒント：目標文の動作と語順に合う語を探してみましょう。",
+            "その選び方では目標の意味が変わります。「You」を見直すか、Supportでヒントを開いてください。",
         )
         self.assertEqual(self.state.last_selected_chunk, "")
 
@@ -97,6 +97,7 @@ class StateManagerTests(unittest.TestCase):
         self.state.correct_words = ["I", "want"]
         self.state.candidate_plan = [["I", "You"], ["want", "need"]]
         self.state.translation_plan = ["(Start Here)", "わたし", "わたしは欲しい"]
+        self.state.show_ghost = True
 
         accepted = state_manager.select_candidate("I")
 
@@ -104,6 +105,7 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(self.state.current_sentence, ["I"])
         self.assertEqual(self.state.selection_feedback, "")
         self.assertEqual(self.state.last_selected_chunk, "I")
+        self.assertFalse(self.state.show_ghost)
         self.assertEqual(self.state.candidates, ["want", "need"])
 
 

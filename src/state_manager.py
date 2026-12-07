@@ -22,6 +22,9 @@ SESSION_DEFAULTS = {
     "error_message": "",
     "selection_feedback": "",
     "last_selected_chunk": "",
+    "last_rejected_chunk": "",
+    "support_hint": "",
+    "support_translation_visible": False,
     "processing": False,
 }
 
@@ -55,6 +58,9 @@ def start_puzzle(goal_text: str, source_lang: str, target_lang: str, puzzle: dic
     st.session_state.error_message = ""
     st.session_state.selection_feedback = ""
     st.session_state.last_selected_chunk = ""
+    st.session_state.last_rejected_chunk = ""
+    st.session_state.support_hint = ""
+    st.session_state.support_translation_visible = False
     st.session_state.processing = False
     sync_local_step()
     st.session_state.step = 1
@@ -95,14 +101,20 @@ def select_candidate(word: str) -> bool:
     expected = st.session_state.correct_words[step_index]
     if word.casefold() != expected.casefold():
         st.session_state.selection_feedback = learning_hint(
-            st.session_state.get("source_lang", SESSION_DEFAULTS["source_lang"])
+            st.session_state.get("source_lang", SESSION_DEFAULTS["source_lang"]),
+            kind="feedback",
+            word=word,
         )
+        st.session_state.last_rejected_chunk = word
         st.session_state.last_selected_chunk = ""
         return False
 
     st.session_state.current_sentence.append(word)
     st.session_state.selection_feedback = ""
     st.session_state.last_selected_chunk = word
+    st.session_state.last_rejected_chunk = ""
+    st.session_state.support_hint = ""
+    st.session_state.show_ghost = False
     sync_local_step()
     return True
 

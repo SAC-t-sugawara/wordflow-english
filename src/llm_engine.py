@@ -10,7 +10,7 @@ from google import genai
 from google.genai import types
 
 from src.distractor_manager import get_distractors
-from src.language_utils import join_chunks
+from src.language_utils import join_chunks, learning_hint
 
 # --- ログ設定などは変更なし ---
 LOG_DIR = os.environ.get("WORDFLOW_LOG_DIR", "logs")
@@ -290,3 +290,59 @@ Teacher: """
 
     log_event("generate_feedback", {"goal": goal_text, "sentence": user_sentence}, {"feedback": feedback})
     return feedback
+
+
+def generate_learning_hint(
+    client_obj,
+    goal_text: str,
+    current_sentence: list[str],
+    next_chunk: str,
+    rejected_chunk: str = "",
+) -> str:
+    src_lang, tgt_lang = _get_langs()
+    source_label = st.session_state.get("source_lang", "English (英語)")
+    current_text = join_chunks(current_sentence, tgt_lang)
+    prompt = f"""You are a language-learning coach.
+Give one gentle learning hint in {src_lang}. The learner is translating this goal:
+{goal_text}
+
+Their current {tgt_lang} sentence is:
+{current_text or "(not started)"}
+
+The next correct chunk is:
+{next_chunk}
+
+The learner most recently tried:
+{rejected_chunk or "(none)"}
+
+Rules:
+- Use 1-2 short sentences in {src_lang}.
+- Guide the learner to notice the grammatical role, word order, or relationship to the goal.
+- Do NOT reveal the next chunk, its first letter, any candidate text, or the full answer.
+- Do not explain every choice. Give only the smallest useful nudge.
+- Avoid technical terminology unless it is essential.
+"""
+    try:
+        response = client_obj.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.25,
+                max_output_tokens=120,
+            ),
+        )
+        hint = response.text.strip()
+        if next_chunk and re.search(
+            rf"(?i)(?<!\w){re.escape(next_chunk)}(?!\w)",
+            hint,
+        ):
+            return learning_hint(source_label, kind="action")
+        log_event(
+            "generate_learning_hint",
+            {"goal": goal_text, "current": current_text, "rejected": rejected_chunk},
+            {"hint": hint},
+        )
+        return hint
+    except Exception as e:
+        error_logger.error(f"Gemini API Error (learning_hint): {e}")
+        return learning_hint(source_label, kind="retry")
