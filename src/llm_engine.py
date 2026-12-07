@@ -2,16 +2,18 @@ import os
 import random
 import logging
 import json
+import re
 from datetime import datetime
 import streamlit as st
 
 from google import genai
 from google.genai import types
 
-from src.distractor_manager import get_distractors 
+from src.distractor_manager import get_distractors
+from src.language_utils import join_chunks
 
 # --- ログ設定などは変更なし ---
-LOG_DIR = "logs"
+LOG_DIR = os.environ.get("WORDFLOW_LOG_DIR", "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 
 error_logger = logging.getLogger("app_error")
@@ -30,11 +32,20 @@ if not analytics_logger.handlers:
 
 def log_event(process_name: str, input_data: dict, output_data: dict | None = None):
     try:
+        def summarize(value):
+            if isinstance(value, str):
+                return {"characters": len(value)}
+            if isinstance(value, list):
+                return {"items": len(value)}
+            if isinstance(value, dict):
+                return {key: summarize(item) for key, item in value.items()}
+            return value
+
         record = {
             "timestamp": datetime.now().isoformat(),
             "process": process_name,
-            "input": input_data,
-            "output": output_data or {}
+            "input": summarize(input_data),
+            "output": summarize(output_data or {}),
         }
         analytics_logger.info(json.dumps(record, ensure_ascii=False))
     except Exception as e:
@@ -82,186 +93,167 @@ def _get_langs():
     tgt = st.session_state.get("target_lang", "English (英語)").split(" ")[0]
     return src, tgt
 
-def generate_dynamic_distractors(client_obj, correct_word: str, japanese_goal: str) -> list:
-    src_lang, tgt_lang = _get_langs()
-    
-    prompt = f"""
-    You are an excellent question creator for a language learning app.
-    The user is trying to translate the {src_lang} sentence "{japanese_goal}" into {tgt_lang}.
-    The correct next word (or chunk) they need to select is "{correct_word}".
-    
-    Think of exactly 5 "distractor" options in {tgt_lang} that a learner might mistakenly choose.
-    They should have a similar part of speech, grammar, or length.
-    * Output ONLY the 5 distractors separated by commas. No explanations.
-    """
-    try:
-        response = client_obj.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.7, max_output_tokens=40)
-        )
-        words = [w.strip() for w in response.text.split(",") if w.strip()]
-        return words
-    except Exception as e:
-        error_logger.error(f"Gemini API Error (distractors): {e}")
-        return []
-
-def generate_correct_sentence(client_obj, japanese_goal):
-    src_lang, tgt_lang = _get_langs()
-    
-    prompt = f"""Translate {src_lang} to {tgt_lang}. 
-Output the {tgt_lang} sentence divided into natural chunks (1-3 words) using the pipe character '|'. 
-Output ONLY the text with '|'. No explanation.
-
-{src_lang}: {japanese_goal}
-{tgt_lang}: """
-    
-    try:
-        response = client_obj.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=300)  # ← 80→300に拡張
-        )
-        sentence = response.text.strip().strip('"\'')
-    except Exception as e:
-        error_logger.error(f"Gemini API Error (generate_correct): {e}")
-        sentence = "Error | occurred."
-
-    if "|" in sentence:
-        words = [chunk.strip() for chunk in sentence.split("|") if chunk.strip()]
-    else:
-        words = sentence.split()
-        
-    log_event("generate_correct_sentence", {"goal": japanese_goal, "src": src_lang, "tgt": tgt_lang}, {"chunks": words})
-    return words
+def _extract_json(text: str) -> dict:
+    cleaned = text.strip()
+    fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, re.DOTALL)
+    if fenced:
+        cleaned = fenced.group(1)
+    return json.loads(cleaned)
 
 
-def recalculate_correct_sentence(client_obj, japanese_goal, current_sentence_words):
-    src_lang, tgt_lang = _get_langs()
-    current_str = " ".join(current_sentence_words)
-    
-    prompt = f"""Translate {src_lang} to {tgt_lang}. 
-The user is translating "{japanese_goal}".
-They have already typed: "{current_str}"
+def _validated_puzzle(payload: dict, target_lang: str = "English") -> dict:
+    chunks = payload.get("chunks")
+    candidates = payload.get("candidate_plan")
+    translations = payload.get("translation_plan")
 
-Output the FULL {tgt_lang} sentence that naturally continues and completes their thought.
-You MUST start your sentence exactly with "{current_str}".
-Divide into natural chunks using '|'. Output ONLY the text with '|'. No explanation.
+    if not isinstance(chunks, list) or not 1 <= len(chunks) <= 30:
+        raise ValueError("Invalid puzzle chunk list")
+    chunks = [str(chunk).strip() for chunk in chunks if str(chunk).strip()]
+    if not chunks:
+        raise ValueError("Puzzle contains no chunks")
 
-{src_lang}: {japanese_goal}
-Typed: {current_str}
-{tgt_lang}: """
-    
-    try:
-        response = client_obj.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=300)  # ← 80→300に拡張
-        )
-        sentence = response.text.strip().strip('"\'')
-    except Exception as e:
-        error_logger.error(f"Gemini API Error (recalculate): {e}")
-        return current_sentence_words + ["(Error)"]
+    if not isinstance(candidates, list):
+        candidates = []
+    if not isinstance(translations, list):
+        translations = []
 
-    if "|" in sentence:
-        words = [chunk.strip() for chunk in sentence.split("|") if chunk.strip()]
-    else:
-        words = sentence.split()
-        
-    log_event("recalculate_correct_sentence", {"goal": japanese_goal, "typed": current_str}, {"chunks": words})
-    return words
+    candidate_plan = []
+    for index, correct_chunk in enumerate(chunks):
+        raw_options = candidates[index] if index < len(candidates) else []
+        if not isinstance(raw_options, list):
+            raw_options = []
+        options = []
+        for option in raw_options:
+            normalized = str(option).strip()
+            if normalized and normalized.lower() not in {
+                existing.lower() for existing in options
+            }:
+                options.append(normalized)
+        options = [option for option in options if option.lower() != correct_chunk.lower()]
+        options = options[:5]
+        if len(options) < 5 and target_lang == "English":
+            for distractor in get_distractors(correct_chunk):
+                if len(options) >= 5:
+                    break
+                if distractor.lower() != correct_chunk.lower() and distractor.lower() not in {
+                    option.lower() for option in options
+                }:
+                    options.append(distractor)
+        if len(options) < 5:
+            raise ValueError(f"Step {index + 1} contains too few valid candidates")
+        options.append(correct_chunk)
+        random.shuffle(options)
+        candidate_plan.append(options)
 
-def _translate_current(client_obj, sentence_words: list) -> str:
-    if not sentence_words:
-        return "(Not started yet)"
-
-    src_lang, tgt_lang = _get_langs()
-    sentence = " ".join(sentence_words)
-    
-    prompt = f"""Translate {tgt_lang} to {src_lang}. Output ONLY the {src_lang} translation. One line only.
-
-{tgt_lang}: {sentence}
-{src_lang}: """
-
-    try:
-        response = client_obj.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=60)
-        )
-        result = response.text.strip()
-    except Exception as e:
-        error_logger.error(f"Gemini API Error (translate_current): {e}")
-        result = ""
-
-    log_event("translate_current", {"current_sentence": sentence}, {"translation": result})
-
-    if not result:
-        return f"({sentence})"
-
-    check = result.replace(" ", "").replace(".", "").replace(",", "").replace("'", "").replace("?","").replace("!","")
-    if check.isascii() and len(check) > 0 and src_lang != "English":
-        return "(Translating...)"
-
-    return result
-
-def ask_local_llm(client_obj, sentence, japanese_goal, correct_next_word: str | None = None):
-    if correct_next_word:
-        key = correct_next_word.lower()
-        distractors = generate_dynamic_distractors(client_obj, key, japanese_goal)
-        
-        if len(distractors) < 5:
-            distractors = get_distractors(correct_next_word)
-            
-        distractors = [w for w in distractors if w.lower() != key]
-        
-        extras = ["the", "a", "is", "to", "in", "do", "have", "of", "and", "that"]
-        for w in extras:
-            if len(distractors) >= 5:
-                break
-            if w.lower() != key and w not in distractors:
-                distractors.append(w)
-                
-        candidates = distractors[:5] + [correct_next_word]
-    else:
-        candidates = get_distractors("")[:5] + ["(Complete!)"]
-
-    random.shuffle(candidates)
-
-    correct_words = st.session_state.get("correct_words", [])
-    current_len = len(sentence)
-
-    if correct_words and current_len < len(correct_words):
-        ghost_text = " ".join(correct_words[current_len:])
-    elif correct_words and current_len >= len(correct_words):
-        ghost_text = "🎉 Complete!"
-    else:
-        ghost_text = "..."
-
-    translation = _translate_current(client_obj, sentence)
+    translation_plan = ["(Start Here)"]
+    for index in range(len(chunks) + 1):
+        if index == 0:
+            continue
+        if index - 1 < len(translations) and str(translations[index - 1]).strip():
+            translation_plan.append(str(translations[index - 1]).strip())
+        else:
+            translation_plan.append("")
 
     return {
-        "candidates": candidates,
-        "ghost_text": ghost_text,
-        "translation": translation,
+        "chunks": chunks,
+        "candidate_plan": candidate_plan,
+        "translation_plan": translation_plan[:len(chunks) + 1],
     }
 
-def generate_feedback(client_obj, japanese_goal, sentence_words):
-    user_sentence = " ".join(sentence_words)
+
+def generate_puzzle(client_obj, goal_text: str, prefix: list[str] | None = None) -> dict:
+    """Generate the complete expected route in one request for instant choices."""
+    src_lang, tgt_lang = _get_langs()
+    return _generate_puzzle_cached(
+        client_obj,
+        goal_text,
+        tuple(prefix or []),
+        src_lang,
+        tgt_lang,
+        MODEL_NAME,
+    )
+
+
+@st.cache_data(ttl=600, max_entries=100, show_spinner=False)
+def _generate_puzzle_cached(
+    _client_obj,
+    goal_text: str,
+    prefix_parts: tuple[str, ...],
+    src_lang: str,
+    tgt_lang: str,
+    model_name: str,
+) -> dict:
+    prefix = list(prefix_parts)
+    prefix_text = join_chunks(prefix, tgt_lang)
+    continuation_rule = (
+        f'- The first {len(prefix)} chunks must reproduce this exact existing prefix: "{prefix_text}"\n'
+        if prefix
+        else ""
+    )
+    prompt = f"""Create a language puzzle from {src_lang} to {tgt_lang}.
+
+Goal: {goal_text}
+
+Return one valid JSON object only, with this exact shape:
+{{
+  "chunks": ["natural chunk in {tgt_lang}", "..."],
+  "candidate_plan": [["five plausible distractors plus the correct chunk for step 1"], ["..."]],
+  "translation_plan": ["{src_lang} translation after each chosen chunk, in order"]
+}}
+
+Rules:
+{continuation_rule}- "chunks" forms one natural complete translation.
+- Each step in "candidate_plan" must correspond to the chunk at the same index.
+- Each candidate list must contain exactly six short options, including the correct chunk.
+- Candidates must be plausible mistakes in the current grammatical position.
+- "translation_plan" must have one natural {src_lang} translation for every chunk prefix.
+- Do not include explanations, Markdown, or a code fence.
+"""
+
+    try:
+        response = _client_obj.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.2,
+                max_output_tokens=1400,
+                response_mime_type="application/json",
+            ),
+        )
+        puzzle = _validated_puzzle(_extract_json(response.text), target_lang=tgt_lang)
+        if prefix and [
+            chunk.lower() for chunk in puzzle["chunks"][:len(prefix)]
+        ] != [chunk.lower() for chunk in prefix]:
+            raise ValueError("Recalculated puzzle does not preserve the current sentence")
+        translations = puzzle["translation_plan"]
+        if any(not translation for translation in translations[1:]):
+            raise ValueError("Puzzle translations are incomplete")
+        log_event(
+            "generate_puzzle",
+            {"goal": goal_text, "src": src_lang, "tgt": tgt_lang},
+            {"chunks": puzzle["chunks"], "steps": puzzle["candidate_plan"]},
+        )
+        return puzzle
+    except Exception as e:
+        error_logger.error(f"Gemini API Error (generate_puzzle): {e}")
+        raise RuntimeError("The puzzle could not be prepared. Please try again.") from e
+
+
+def generate_feedback(client_obj, goal_text, sentence_words):
+    src_lang, tgt_lang = _get_langs()
+    user_sentence = join_chunks(sentence_words, tgt_lang)
     if not user_sentence:
         return "No sentence created."
-
-    src_lang, tgt_lang = _get_langs()
 
     prompt = f"""You are a strict but friendly language teacher.
 The user tried to translate the {src_lang} "Goal" into {tgt_lang}, but their "Sentence" might be completely wrong.
 Score their sentence (0-100), explain the mistakes clearly in {src_lang}, and MUST provide the correct translation in {tgt_lang}.
 IMPORTANT: Start your response exactly with "【Score & Feedback】".
 
-Goal ({src_lang}): {japanese_goal}
+Goal ({src_lang}): {goal_text}
 Sentence ({tgt_lang}): {user_sentence}
 Teacher: """
-    
+
     try:
         response = client_obj.models.generate_content(
             model=MODEL_NAME,
@@ -273,5 +265,5 @@ Teacher: """
         error_logger.error(f"Gemini API Error (generate_feedback): {e}")
         feedback = "【Score & Feedback】\nCommunication error occurred."
 
-    log_event("generate_feedback", {"goal": japanese_goal, "sentence": user_sentence}, {"feedback": feedback})
+    log_event("generate_feedback", {"goal": goal_text, "sentence": user_sentence}, {"feedback": feedback})
     return feedback

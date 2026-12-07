@@ -1,102 +1,103 @@
-# 🧩 WordFlow English
+# WordFlow English
 
-WordFlow English is a puzzle-style English composition web application that delivers a new learning experience powered by the **Gemini API**.  
-Users set a goal in Japanese (what they want to say), then build the sentence by selecting suggested English words—naturally developing an intuitive sense of English word order.
+WordFlowは、「自分の言いたいこと」をパズルにして組み立てる多言語学習アプリです。現在はStreamlit Cloudで動作するデモ版で、利用者から実際の反応を得ることを目的としています。
 
-![WordFlow English Screenshot](https://via.placeholder.com/800x400.png?text=WordFlow+English+App)
+## デモ版で目指すこと
 
-## ✨ Key Features
-* **Three-Layer UI:** A clean visual separation into "Goal," "Puzzle Building," and "Current Japanese Translation" reduces cognitive load for learners.
-* **Real-Time Feedback:** Every time a word is selected (or manually entered), the Gemini API instantly translates the sentence-in-progress back into Japanese.
-* **Undo & Manual Input:** A "Go Back One Step" feature encourages trial and error. Words not in the suggestion list can be freely added via a text input form.
-* **Ultra-Fast & Lightweight:** No need to run a heavy AI model locally—achieves blazing-fast responses regardless of your PC specs.
+- スマートフォン、タブレット、PCで画面崩れなく使える
+- 候補を選んだ直後の反応が速く、待ち時間が分かりやすい
+- 英語だけでなく、現在対応する日本語・英語・中国語・韓国語の言語ペアで使える
+- 失敗時にも画面や入力内容を失わず、再試行できる
+- 利用者の目線で作り込みながら、Streamlit内で保守しやすい構造にする
 
----
+認証、課金、組織管理、永続的な学習履歴、公開SaaS向けの運用は、現時点の対象外です。実装改善の優先順位は[Streamlitデモ版 改善提案](docs/IMPROVEMENT_PROPOSAL.md)にまとめています。
 
-## 🧠 Architectural Design Highlights
+## 現在の主な機能
 
-This app goes beyond simply calling an API—it incorporates design decisions aimed at balancing user experience (UX) with system robustness.
+- 日本語、英語、中国語、韓国語の入力・学習言語選択
+- テキスト入力または音声入力
+- 自分の文章から作られるパズル
+- 候補チャンクの選択と単語の手入力
+- 現在の文のリアルタイム翻訳、ヒント、Undo
+- 完了後のAIフィードバック
+- スマートフォン向けレスポンシブCSS
+- 初回生成で候補と途中翻訳をまとめ、通常選択時は追加AI呼び出しなし
+- `st.fragment`によるパズル領域だけの再実行
+- PC・タブレット・スマートフォンに切り替わるレイアウト
 
-### 1. Task Separation to Suppress Hallucination and Improve Speed
-Asking an LLM to simultaneously handle "correct answer inference," "distractor word generation," and "in-progress translation" in a single prompt tends to slow down processing and increase the risk of malformed output.  
-**👉 [Solution]**  
-We fully separated these responsibilities:
-1. **Correct Sentence Generation**: The API is called only once at the start to generate the "goal" (the complete English sentence), which is then held as state.
-2. **Non-LLM Distractor Generation**: Using the correct word as a key, four distractor words are instantly retrieved from a static lookup table (`distractor_manager.py`). This eliminates unnecessary API calls, dramatically improving both reliability and speed.
-3. **Real-Time Translation**: Each time a word is added, a dedicated prompt is sent to the API, returning a highly accurate translation instantly.
+## 使い方
 
-### 2. Secure Configuration via Environment Variables and `secrets.toml`
-Hardcoding API keys or model names (e.g., `gemini-2.0-flash`) directly into the codebase introduces security risks and reduces maintainability.  
-**👉 [Solution]**  
-We adopted a fallback design that securely loads configuration from Streamlit's built-in `st.secrets` and system environment variables (`os.environ`). This makes the app maintenance-free—when a model is updated in the future, a single line in the config file is all that needs to change.
+1. 入力言語と学習言語を選びます。
+2. 言いたいことを入力します。
+3. 表示された候補から、学習言語の文になるように選択します。
+4. 翻訳とヒントを確認しながら、Undoや手入力も使えます。
+5. 完了するとAIからフィードバックを受け取れます。
 
-### 3. Logging System Designed for Analysis and Operations
-To avoid turning the AI's inference process into a black box, we implemented a dedicated logger.  
-**👉 [Solution]**  
-Communication errors and other issues are recorded in `error.log`, with a fail-safe mechanism that returns user-friendly error messages instead of crashing the app. Additionally, user inputs and AI outputs are logged as structured data in `analytics.jsonl`, providing a foundation for future prompt improvements.
-
----
-
-## 📁 Directory Structure
-
-The project follows a modern, component-oriented architecture with a clean separation between UI and logic.
+## 構成
 
 ```text
-wordflow-english/
-├── pyproject.toml         # Package and dependency management (uv)
-├── README.md              # This document
-├── .streamlit/
-│   └── secrets.toml       # 🔐 Configuration file for API keys, etc. (excluded from Git)
-├── logs/                  
-│   ├── error.log          # [Auto-generated] Error log
-│   └── analytics.jsonl    # [Auto-generated] Structured log of AI inference and translation data
-├── src/
-│   ├── state_manager.py   # Session state management
-│   ├── llm_engine.py      # Gemini API client initialization and prompt handling
-│   ├── distractor_manager.py # Lookup table for distractor words
-│   └── components/        # UI parts
-│       ├── goal_ui.py     # Goal input/display area
-│       ├── puzzle_ui.py   # Puzzle, ghost text, and manual input area
-│       └── trans_ui.py    # Real-time translation display area
-└── app.py                 # Main file that manages screen routing
+.
+├── app.py                       # Streamlitのエントリポイントと画面切り替え
+├── responsive.py                # レスポンシブCSSとStreamlitレイアウト補助
+├── requirements.txt             # Python依存関係
+├── docs/
+│   └── IMPROVEMENT_PROPOSAL.md  # Streamlitデモ版のUI・性能・構造改善案
+└── src/
+    ├── llm_engine.py            # Geminiへのリクエスト、翻訳、採点
+    ├── state_manager.py         # セッション状態
+    ├── distractor_manager.py    # 固定候補のフォールバック
+    ├── language_utils.py        # 言語コード、音声、文章結合
+    └── components/
+        ├── goal_ui.py           # 言語選択と目標文入力
+        ├── puzzle_ui.py         # パズル、Undo、ヒント、手入力、結果
+        └── trans_ui.py          # 現在文の翻訳
 ```
 
----
+パズル生成と状態更新の自動テストは`tests/`にあります。
 
-## 🛠️ Setup and Usage
-
-This project uses `uv`, a fast Python package manager.
-
-### 1. Install Dependencies
-Run the following command in the project's root directory:
 ```bash
-uv sync
+python -m unittest discover -s tests -v
 ```
 
-### 2. Configure Your API Key
-Create a `.streamlit` folder in the project's root directory, and inside it, create a `secrets.toml` file. Add the following content, replacing the placeholder with your own Gemini API key.
+## ローカル実行
 
-**`.streamlit/secrets.toml`**
+Python 3.11以降を推奨します。
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+`.streamlit/secrets.toml`を作成し、Geminiの設定を追加します。
+
 ```toml
-GEMINI_API_KEY = "your-gemini-api-key-here"
-GEMINI_MODEL_NAME = "gemini-2.0-flash"
+GEMINI_API_KEY = "your-api-key"
+GEMINI_MODEL_NAME = "your-model-name"
 ```
 
-### 3. Run the Application
-Run the following command to start a local server and open the app in your browser:
+`GEMINI_API_KEY`と`GEMINI_MODEL_NAME`は環境変数でも指定できます。APIキーはコミットしないでください。
+
+起動:
+
 ```bash
-uv run streamlit run app.py
+streamlit run app.py
 ```
 
----
+## Streamlitデモ版の現状制約
 
-## 📝 How to Use
-1. Enter what you want to say (in Japanese) into the text box at the top of the screen, then click "Create Puzzle."
-2. Click on the correct word from the 5 suggested English word buttons to build your sentence step by step.
-3. If a needed word isn't among the suggestions, you can manually type and add it via the text input field.
-4. If you're stuck, click "💡 Show Hint" or refer to the "Current Japanese Translation" shown at the bottom of the screen.
-5. Use "⏪ Go Back" to undo as many times as needed. Once your sentence is complete, click the "🏁 Finish" button.
+- 画面操作でStreamlitの再実行が発生する
+- 初回の候補・途中翻訳生成は文章の長さに応じて時間がかかる
+- セッション状態と画面描画・API処理が一部混在している
+- Streamlit内部のDOM属性へ依存するCSSがあり、変更に弱い
+- 自由入力で想定経路を外れた時は、文の再計算のためAI呼び出しが必要
+- デモ中のログは本文を保存せず文字数などのメタデータだけ記録する
 
-- READMEに「ライセンス」や「Contributing」セクションを追加したい場合はどう書けばいい？
-- このアプリの技術スタック（Streamlit, Gemini API）について、README内で英語圏の読者向けにより詳しく紹介したい場合の書き方は？
-- 実際にGitHubのリポジトリ設定（トピックタグ、Description欄）を最適化するにはどうすればいい？
+## 改善の順序
+
+1. 利用者テストで360px、768px、1440pxの操作感と初回生成時間を確認する。
+2. 誤答や手入力による再計算ルートの品質を改善する。
+3. レスポンスとエラーの匿名メトリクスから改善対象を絞る。
+4. 実際の利用パターンに合わせ、候補数、翻訳量、ヒント、採点表示を調整する。
+
+詳細な設計と実装順序は[Streamlitデモ版 改善提案](docs/IMPROVEMENT_PROPOSAL.md)を参照してください。

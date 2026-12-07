@@ -1,7 +1,10 @@
 import streamlit as st
 import random
+import html
 from streamlit_mic_recorder import speech_to_text
-from src.llm_engine import ask_local_llm, generate_correct_sentence
+from src.llm_engine import generate_puzzle
+from src.language_utils import speech_language_code
+from src.state_manager import start_puzzle
 
 # 🌐 グローバル対応の言語リスト
 LANGUAGES = ["Japanese (日本語)", "English (英語)", "Chinese (中国語)", "Korean (韓国語)"]
@@ -9,7 +12,7 @@ LANGUAGES = ["Japanese (日本語)", "English (英語)", "Chinese (中国語)", 
 # 各言語ごとのランダム例文辞書（35個に拡充）
 PRESETS = {
     "Japanese (日本語)": [
-        "今日映画を見に行きたいな", "新しいイヤホンが欲しいです", "明日は晴れるといいな", 
+        "今日映画を見に行きたいな", "新しいイヤホンが欲しいです", "明日は晴れるといいな",
         "週末は友達とランチに行きます", "昨日はたくさん寝ました", "おすすめのレストランを教えてください",
         "これを試着してもいいですか？", "お会計を別々にできますか？", "道に迷ってしまいました",
         "コーヒーを一杯ください", "お腹が空きました", "今は何時ですか？",
@@ -67,92 +70,96 @@ PRESETS = {
 }
 
 def render_input_form(llm):
-    st.markdown("<h3 style='text-align: center;'>🎯 What do you want to say?</h3>", unsafe_allow_html=True)
-    
-    # 🌟 言語選択プルダウン
-    col_src, col_arrow, col_tgt = st.columns([3, 1, 3])
-    with col_src:
-        source_lang = st.selectbox("Input Language", LANGUAGES, index=0)
-    with col_arrow:
-        st.markdown("<div style='text-align: center; font-size: 24px; padding-top: 25px;'>➡️</div>", unsafe_allow_html=True)
-    with col_tgt:
-        target_lang = st.selectbox("Puzzle Language", LANGUAGES, index=1)
+    st.markdown(
+        """
+        <div class="wf-hero">
+          <div class="wf-eyebrow">YOUR WORDS. YOUR PUZZLE.</div>
+          <h1>Say it your way.</h1>
+          <p>Build what you want to say, one natural phrase at a time.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    if source_lang == target_lang:
-        st.warning("⚠️ Input and Puzzle languages are the same. Please select different languages.")
-
-    # 選択された言語をセッションに保存
-    st.session_state.source_lang = source_lang
-
-    # 選択された入力言語に合わせてランダム例文をセット
-    if "current_preset_lang" not in st.session_state or st.session_state.current_preset_lang != source_lang:
-        new_preset = random.choice(PRESETS[source_lang])
-        st.session_state.random_preset = new_preset
-        st.session_state.current_preset_lang = source_lang 
-        st.session_state.input_text_key = new_preset  # text_area の値として初期セット
-        
-        if 'stt_goal_output' in st.session_state:
-            del st.session_state['stt_goal_output']
-
-    # 🎤 マイク入力の結果をテキストエリアのキーに反映
-    if st.session_state.get('stt_goal_output'):
-        st.session_state.input_text_key = st.session_state.stt_goal_output
-        del st.session_state['stt_goal_output']
-
-    # 統合したコンテナ
-    with st.container(border=True):
-        st.text_area(
-            "Text Input", 
-            height=100,
-            label_visibility="collapsed",
-            placeholder=f"Please enter {source_lang.split(' ')[0]} here...",
-            key="input_text_key"  # ここは1箇所のみ
-        )
-
-        col_mic, col_btn = st.columns(2)
-        with col_mic:
-            mic_lang = 'ja'
-            if "English" in source_lang: mic_lang = 'en'
-            elif "Chinese" in source_lang: mic_lang = 'zh'
-            elif "Korean" in source_lang: mic_lang = 'ko'
-
-            # 録音ボタンの設置
-            speech_to_text(
-                language=mic_lang,
-                start_prompt="🎤 Voice Input", 
-                stop_prompt="⏹️ Recording...", 
-                just_once=True, 
-                key='stt_goal'
+    with st.container(key="setup-card", border=True):
+        st.markdown("<div class='wf-section-label'>1 · Choose languages</div>", unsafe_allow_html=True)
+        col_src, col_arrow, col_tgt = st.columns([5, 1, 5], gap="small")
+        with col_src:
+            source_lang = st.selectbox(
+                "From",
+                LANGUAGES,
+                index=LANGUAGES.index(st.session_state.source_lang),
+                key="source_lang",
             )
-        with col_btn:
-            submit_btn = st.button("Create Puzzle 🧩", type="primary", use_container_width=True, disabled=(source_lang == target_lang))
+        with col_arrow:
+            st.markdown("<div class='wf-lang-arrow'>→</div>", unsafe_allow_html=True)
+        with col_tgt:
+            target_lang = st.selectbox(
+                "To",
+                LANGUAGES,
+                index=LANGUAGES.index(st.session_state.target_lang),
+                key="target_lang",
+            )
 
-    # ボタンが押された後のロジック
+        same_language = source_lang == target_lang
+        if same_language:
+            st.warning("Choose different input and puzzle languages.")
+
+        st.markdown("<div class='wf-section-label'>2 · What do you want to say?</div>", unsafe_allow_html=True)
+        example_col, spacer = st.columns([1, 2])
+        with example_col:
+            if st.button("↻ Try an example", use_container_width=True):
+                st.session_state.input_text_key = random.choice(PRESETS[source_lang])
+                st.rerun()
+
+        mic_lang = speech_language_code(source_lang)
+        voice_text = speech_to_text(
+            language=mic_lang,
+            start_prompt="🎤 Use your voice instead",
+            stop_prompt="⏹️ Stop recording",
+            just_once=True,
+            key="stt_goal",
+        )
+        if voice_text and voice_text != st.session_state.get("last_voice_text"):
+            st.session_state.input_text_key = voice_text
+            st.session_state.last_voice_text = voice_text
+            st.rerun()
+
+        with st.form("goal_form", clear_on_submit=False):
+            goal_text = st.text_area(
+                "Your sentence",
+                height=118,
+                max_chars=300,
+                label_visibility="collapsed",
+                placeholder=f"Write something in {source_lang.split(' ')[0]}…",
+                key="input_text_key",
+            )
+            submit_btn = st.form_submit_button(
+                "Create my puzzle 🧩",
+                type="primary",
+                use_container_width=True,
+                disabled=same_language,
+            )
+
     if submit_btn:
-        latest_goal = st.session_state.input_text_key
-        if not latest_goal.strip():
-            st.warning("⚠️ Please enter some text!")
-            st.stop()
+        goal_text = goal_text.strip()
+        if not goal_text:
+            st.warning("Enter a sentence first.")
+            return
 
-        st.session_state.japanese_goal = latest_goal 
-        st.session_state.current_sentence = []
-        st.session_state.show_ghost = False
+        with st.spinner(f"Preparing your {target_lang.split(' ')[0]} puzzle…"):
+            try:
+                puzzle = generate_puzzle(llm, goal_text)
+            except RuntimeError as error:
+                st.error(str(error))
+                return
 
-        tgt_short = target_lang.split(' ')[0]
-        with st.spinner(f"AI is preparing the {tgt_short} puzzle..."):
-            correct_words = generate_correct_sentence(llm, latest_goal)
-            st.session_state.correct_words = correct_words
-
-            first_correct = correct_words[0] if correct_words else None
-            res = ask_local_llm(llm, [], latest_goal, correct_next_word=first_correct)
-            
-            st.session_state.candidates = res.get("candidates", [])
-            st.session_state.ghost_text = res.get("ghost_text", "")
-            st.session_state.translation = "(Start Here)"
-
-        st.session_state.step = 1
+        start_puzzle(goal_text, puzzle)
         st.rerun()
 
 def render_current_goal():
-    st.markdown("### 🎯 Goal")
-    st.info(f"**{st.session_state.japanese_goal}**")
+    st.markdown("<div class='wf-section-label'>YOUR GOAL</div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='wf-goal'>{html.escape(st.session_state.goal_text)}</div>",
+        unsafe_allow_html=True,
+    )
