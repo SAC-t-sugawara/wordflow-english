@@ -40,8 +40,10 @@ def clear_puzzle_state():
             st.session_state[key] = copy.deepcopy(SESSION_DEFAULTS[key])
 
 
-def start_puzzle(goal_text: str, puzzle: dict):
+def start_puzzle(goal_text: str, source_lang: str, target_lang: str, puzzle: dict):
     st.session_state.goal_text = goal_text
+    st.session_state.source_lang = source_lang
+    st.session_state.target_lang = target_lang
     st.session_state.current_sentence = []
     st.session_state.correct_words = list(puzzle["chunks"])
     st.session_state.candidate_plan = list(puzzle["candidate_plan"])
@@ -57,6 +59,7 @@ def start_puzzle(goal_text: str, puzzle: dict):
 def sync_local_step():
     step_index = len(st.session_state.current_sentence)
     correct_words = st.session_state.correct_words
+    target_lang = st.session_state.get("target_lang", SESSION_DEFAULTS["target_lang"])
 
     if step_index < len(st.session_state.candidate_plan):
         st.session_state.candidates = list(st.session_state.candidate_plan[step_index])
@@ -68,13 +71,13 @@ def sync_local_step():
     else:
         st.session_state.translation = join_chunks(
             st.session_state.current_sentence,
-            st.session_state.target_lang,
+            target_lang,
         )
 
     if step_index < len(correct_words):
         st.session_state.ghost_text = join_chunks(
             correct_words[step_index:],
-            st.session_state.target_lang,
+            target_lang,
         )
     else:
         st.session_state.ghost_text = "🎉 Complete!"

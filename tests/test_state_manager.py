@@ -27,7 +27,12 @@ class StateManagerTests(unittest.TestCase):
             "translation_plan": ["(Start Here)", "わたし", "わたしはしたい"],
         }
 
-        state_manager.start_puzzle("試したい", puzzle)
+        state_manager.start_puzzle(
+            "試したい",
+            "Japanese (日本語)",
+            "English (英語)",
+            puzzle,
+        )
 
         self.assertEqual(self.state.step, 1)
         self.assertEqual(self.state.candidates, ["I", "You"])
@@ -40,7 +45,12 @@ class StateManagerTests(unittest.TestCase):
             "candidate_plan": [["I", "You"], ["want to", "need to"]],
             "translation_plan": ["(Start Here)", "わたし", "わたしはしたい"],
         }
-        state_manager.start_puzzle("試したい", puzzle)
+        state_manager.start_puzzle(
+            "試したい",
+            "Japanese (日本語)",
+            "English (英語)",
+            puzzle,
+        )
 
         self.state.current_sentence.append("I")
         state_manager.sync_local_step()

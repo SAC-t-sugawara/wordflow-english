@@ -85,7 +85,8 @@ footer {
 }
 
 [data-testid="stButton"] button[kind="primary"],
-[data-testid="stFormSubmitButton"] button[kind="primary"] {
+[data-testid="stFormSubmitButton"] button[kind="primary"],
+[data-testid="stBaseButton-primaryFormSubmit"] {
     border-color: var(--wf-primary) !important;
     background: var(--wf-primary) !important;
     color: white !important;
@@ -93,7 +94,8 @@ footer {
 }
 
 [data-testid="stButton"] button[kind="primary"]:hover,
-[data-testid="stFormSubmitButton"] button[kind="primary"]:hover {
+[data-testid="stFormSubmitButton"] button[kind="primary"]:hover,
+[data-testid="stBaseButton-primaryFormSubmit"]:hover {
     border-color: var(--wf-primary-dark) !important;
     background: var(--wf-primary-dark) !important;
 }

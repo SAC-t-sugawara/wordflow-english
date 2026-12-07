@@ -89,7 +89,7 @@ def render_input_form(llm):
                 "From",
                 LANGUAGES,
                 index=LANGUAGES.index(st.session_state.source_lang),
-                key="source_lang",
+                key="source_lang_input",
             )
         with col_arrow:
             st.markdown("<div class='wf-lang-arrow'>→</div>", unsafe_allow_html=True)
@@ -98,7 +98,7 @@ def render_input_form(llm):
                 "To",
                 LANGUAGES,
                 index=LANGUAGES.index(st.session_state.target_lang),
-                key="target_lang",
+                key="target_lang_input",
             )
 
         same_language = source_lang == target_lang
@@ -147,6 +147,8 @@ def render_input_form(llm):
             st.warning("Enter a sentence first.")
             return
 
+        st.session_state.source_lang = source_lang
+        st.session_state.target_lang = target_lang
         with st.spinner(f"Preparing your {target_lang.split(' ')[0]} puzzle…"):
             try:
                 puzzle = generate_puzzle(llm, goal_text)
@@ -154,7 +156,7 @@ def render_input_form(llm):
                 st.error(str(error))
                 return
 
-        start_puzzle(goal_text, puzzle)
+        start_puzzle(goal_text, source_lang, target_lang, puzzle)
         st.rerun()
 
 def render_current_goal():

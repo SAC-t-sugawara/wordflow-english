@@ -50,6 +50,7 @@ def _replace_route(llm):
 
 @st.fragment
 def render_puzzle_area(llm):
+    target_lang = st.session_state.get("target_lang", "English (英語)")
     with st.container(key="workspace-header"):
         progress = min(
             len(st.session_state.current_sentence),
@@ -82,7 +83,7 @@ def render_puzzle_area(llm):
                 current = html.escape(
                     join_chunks(
                         st.session_state.current_sentence,
-                        st.session_state.target_lang,
+                        target_lang,
                     )
                 )
                 ghost = (
@@ -180,6 +181,7 @@ def render_puzzle_area(llm):
 
 
 def render_completion_screen():
+    target_lang = st.session_state.get("target_lang", "English (英語)")
     st.balloons()
     st.markdown(
         """
@@ -198,7 +200,7 @@ def render_completion_screen():
 
         st.markdown("<div class='wf-section-label'>YOUR SENTENCE</div>", unsafe_allow_html=True)
         st.markdown(
-            f"<div class='wf-final-sentence'>{html.escape(join_chunks(st.session_state.current_sentence, st.session_state.target_lang))}</div>",
+            f"<div class='wf-final-sentence'>{html.escape(join_chunks(st.session_state.current_sentence, target_lang))}</div>",
             unsafe_allow_html=True,
         )
 
@@ -209,7 +211,7 @@ def render_completion_screen():
     tweet_text = (
         "🧩 I completed a WordFlow puzzle!\n\n"
         f"Goal: {st.session_state.goal_text}\n"
-        f"Sentence: {join_chunks(st.session_state.current_sentence, st.session_state.target_lang)}\n\n"
+        f"Sentence: {join_chunks(st.session_state.current_sentence, target_lang)}\n\n"
         "#WordFlow"
     )
     share_url = (
