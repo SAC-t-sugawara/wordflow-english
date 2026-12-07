@@ -49,6 +49,27 @@ def _replace_route(llm):
     return True
 
 
+def _try_alternative(llm, word: str) -> bool:
+    previous_sentence = list(st.session_state.current_sentence)
+    alternative_sentence = previous_sentence + [word]
+    try:
+        puzzle = generate_puzzle(llm, st.session_state.goal_text, alternative_sentence)
+    except RuntimeError:
+        sync_local_step()
+        st.session_state.selection_feedback = "Not quite. Try a different chunk."
+        return False
+
+    st.session_state.current_sentence = alternative_sentence
+    st.session_state.correct_words = puzzle["chunks"]
+    st.session_state.candidate_plan = puzzle["candidate_plan"]
+    st.session_state.translation_plan = puzzle["translation_plan"]
+    st.session_state.error_message = ""
+    st.session_state.selection_feedback = ""
+    sync_local_step()
+    st.toast("That works too — continuing with your sentence.", icon="✅")
+    return True
+
+
 @st.fragment
 def render_puzzle_area(llm):
     target_lang = st.session_state.get("target_lang", "English (英語)")
@@ -134,7 +155,12 @@ def render_puzzle_area(llm):
                                         use_container_width=True,
                                     ):
                                         if not select_candidate(word):
-                                            st.toast("Not quite — try another chunk.", icon="↩️")
+                                            with st.spinner("Checking if that sentence also works…"):
+                                                if not _try_alternative(llm, word):
+                                                    st.toast(
+                                                        "Not quite — try another chunk.",
+                                                        icon="💡",
+                                                    )
                                         _rerun_fragment()
                 elif not st.session_state.error_message:
                     st.success("Your sentence has reached the end. Review it or finish the puzzle.")

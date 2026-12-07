@@ -208,7 +208,11 @@ Rules:
 - Each step in "candidate_plan" must correspond to the chunk at the same index.
 - Each candidate list must contain exactly six short options, including the correct chunk.
 - Candidates must be plausible mistakes in the current grammatical position.
+- Distractors must not be another natural translation of the goal. If a candidate such as
+  "Can" could correctly replace "Do", do not include it as a distractor.
 - "translation_plan" must have one natural {src_lang} translation for every chunk prefix.
+- When an existing prefix is provided but cannot become a natural and correct translation,
+  return only {{"error": "invalid_prefix"}} instead of inventing an unnatural continuation.
 - Do not include explanations, Markdown, or a code fence.
 """
 
