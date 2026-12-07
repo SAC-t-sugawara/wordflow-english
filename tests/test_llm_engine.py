@@ -77,6 +77,12 @@ class PuzzleGenerationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "could not be prepared"):
                 llm_engine.generate_puzzle(client, "試したい", ["They"])
 
+    def test_model_can_explicitly_reject_an_alternative_prefix(self):
+        client = FakeClient({"error": "invalid_prefix"})
+        with patch.object(llm_engine, "_get_langs", return_value=("Japanese", "English")):
+            with self.assertRaises(llm_engine.InvalidPuzzlePathError):
+                llm_engine.generate_puzzle(client, "試したい", ["A plate of"])
+
 
 if __name__ == "__main__":
     unittest.main()

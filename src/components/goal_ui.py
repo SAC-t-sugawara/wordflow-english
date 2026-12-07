@@ -146,6 +146,9 @@ def render_input_form(llm):
         if not goal_text:
             st.warning("Enter a sentence first.")
             return
+        if sum(character.isalnum() for character in goal_text) < 2:
+            st.warning("Please include at least a couple of readable words.")
+            return
 
         st.session_state.source_lang = source_lang
         st.session_state.target_lang = target_lang

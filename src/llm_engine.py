@@ -30,6 +30,11 @@ if not analytics_logger.handlers:
     ah.setFormatter(logging.Formatter('%(message)s'))
     analytics_logger.addHandler(ah)
 
+
+    class InvalidPuzzlePathError(Exception):
+        """The selected alternative cannot form a natural translation."""
+
+
 def log_event(process_name: str, input_data: dict, output_data: dict | None = None):
     try:
         def summarize(value):
@@ -226,7 +231,10 @@ Rules:
                 response_mime_type="application/json",
             ),
         )
-        puzzle = _validated_puzzle(_extract_json(response.text), target_lang=tgt_lang)
+        payload = _extract_json(response.text)
+        if payload.get("error") == "invalid_prefix":
+            raise InvalidPuzzlePathError("The selected prefix is not a valid route")
+        puzzle = _validated_puzzle(payload, target_lang=tgt_lang)
         if prefix and [
             chunk.lower() for chunk in puzzle["chunks"][:len(prefix)]
         ] != [chunk.lower() for chunk in prefix]:
@@ -240,6 +248,8 @@ Rules:
             {"chunks": puzzle["chunks"], "steps": puzzle["candidate_plan"]},
         )
         return puzzle
+    except InvalidPuzzlePathError:
+        raise
     except Exception as e:
         error_logger.error(f"Gemini API Error (generate_puzzle): {e}")
         raise RuntimeError("The puzzle could not be prepared. Please try again.") from e

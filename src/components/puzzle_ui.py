@@ -6,7 +6,7 @@ import streamlit as st
 from responsive import columns_nowrap
 from src.components.goal_ui import render_current_goal
 from src.components.trans_ui import render_translation_area
-from src.llm_engine import generate_feedback, generate_puzzle
+from src.llm_engine import InvalidPuzzlePathError, generate_feedback, generate_puzzle
 from src.language_utils import join_chunks
 from src.state_manager import reset_session_state, select_candidate, sync_local_step
 
@@ -54,9 +54,17 @@ def _try_alternative(llm, word: str) -> bool:
     alternative_sentence = previous_sentence + [word]
     try:
         puzzle = generate_puzzle(llm, st.session_state.goal_text, alternative_sentence)
+    except InvalidPuzzlePathError:
+        sync_local_step()
+        st.session_state.selection_feedback = (
+            f"“{word}” changes the intended meaning here. Try another chunk."
+        )
+        return False
     except RuntimeError:
         sync_local_step()
-        st.session_state.selection_feedback = "Not quite. Try a different chunk."
+        st.session_state.selection_feedback = (
+            "We couldn’t check that alternative. The original sentence is unchanged; try again."
+        )
         return False
 
     st.session_state.current_sentence = alternative_sentence

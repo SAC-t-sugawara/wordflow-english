@@ -264,10 +264,10 @@ footer {
 .wf-selection-feedback {
     margin: 0.9rem 0 0;
     padding: 0.7rem 0.85rem;
-    border: 1px solid #f4c978;
+    border: 1px solid #c9d8f6;
     border-radius: 10px;
-    color: #8a4b08;
-    background: #fff8e8;
+    color: #36598f;
+    background: #f1f6ff;
     font-size: 0.88rem;
     font-weight: 700;
 }
