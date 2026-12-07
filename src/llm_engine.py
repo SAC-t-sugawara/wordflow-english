@@ -31,8 +31,8 @@ if not analytics_logger.handlers:
     analytics_logger.addHandler(ah)
 
 
-    class InvalidPuzzlePathError(Exception):
-        """The selected alternative cannot form a natural translation."""
+class InvalidPuzzlePathError(Exception):
+    """The selected alternative cannot form a natural translation."""
 
 
 def log_event(process_name: str, input_data: dict, output_data: dict | None = None):

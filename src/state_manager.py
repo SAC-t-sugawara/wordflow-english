@@ -2,7 +2,7 @@ import copy
 
 import streamlit as st
 
-from src.language_utils import join_chunks
+from src.language_utils import join_chunks, learning_hint
 
 
 SESSION_DEFAULTS = {
@@ -94,8 +94,8 @@ def select_candidate(word: str) -> bool:
 
     expected = st.session_state.correct_words[step_index]
     if word.casefold() != expected.casefold():
-        st.session_state.selection_feedback = (
-            "Hint: think about the action and word order in your goal."
+        st.session_state.selection_feedback = learning_hint(
+            st.session_state.get("source_lang", SESSION_DEFAULTS["source_lang"])
         )
         st.session_state.last_selected_chunk = ""
         return False

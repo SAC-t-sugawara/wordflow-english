@@ -1,4 +1,5 @@
 import json
+import importlib
 import os
 import unittest
 from unittest.mock import patch
@@ -82,6 +83,10 @@ class PuzzleGenerationTests(unittest.TestCase):
         with patch.object(llm_engine, "_get_langs", return_value=("Japanese", "English")):
             with self.assertRaises(llm_engine.InvalidPuzzlePathError):
                 llm_engine.generate_puzzle(client, "試したい", ["A plate of"])
+
+    def test_exception_remains_importable_after_streamlit_hot_reload(self):
+        reloaded = importlib.reload(llm_engine)
+        self.assertTrue(hasattr(reloaded, "InvalidPuzzlePathError"))
 
 
 if __name__ == "__main__":

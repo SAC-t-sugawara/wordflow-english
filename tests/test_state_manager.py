@@ -88,7 +88,7 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(self.state.current_sentence, [])
         self.assertEqual(
             self.state.selection_feedback,
-            "Hint: think about the action and word order in your goal.",
+            "ヒント：目標文の動作と語順に合う語を探してみましょう。",
         )
         self.assertEqual(self.state.last_selected_chunk, "")
 

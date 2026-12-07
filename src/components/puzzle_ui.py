@@ -7,7 +7,7 @@ from responsive import columns_nowrap
 from src.components.goal_ui import render_current_goal
 from src.components.trans_ui import render_translation_area
 from src.llm_engine import InvalidPuzzlePathError, generate_feedback, generate_puzzle
-from src.language_utils import join_chunks
+from src.language_utils import join_chunks, learning_hint
 from src.state_manager import reset_session_state, select_candidate, sync_local_step
 
 
@@ -50,21 +50,25 @@ def _replace_route(llm):
 
 
 def _try_alternative(llm, word: str) -> bool:
+    source_lang = st.session_state.get("source_lang", "Japanese (日本語)")
     previous_sentence = list(st.session_state.current_sentence)
     alternative_sentence = previous_sentence + [word]
     try:
         puzzle = generate_puzzle(llm, st.session_state.goal_text, alternative_sentence)
     except InvalidPuzzlePathError:
         sync_local_step()
-        st.session_state.selection_feedback = (
-            f"Hint: “{word}” changes the intended meaning. Look for a chunk that matches the goal’s action."
+        st.session_state.selection_feedback = learning_hint(
+            source_lang,
+            kind="meaning",
+            word=word,
         )
         st.session_state.last_selected_chunk = ""
         return False
     except RuntimeError:
         sync_local_step()
-        st.session_state.selection_feedback = (
-            "We couldn’t check that alternative. The original sentence is unchanged; try again."
+        st.session_state.selection_feedback = learning_hint(
+            source_lang,
+            kind="retry",
         )
         st.session_state.last_selected_chunk = ""
         return False
