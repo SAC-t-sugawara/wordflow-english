@@ -212,7 +212,11 @@ footer {
     font-size: 1rem;
     font-weight: 700;
     line-height: 1.6;
+    max-height: 11rem;
+    padding-right: 0.25rem;
+    overflow-y: auto;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 .wf-translation {
@@ -224,6 +228,8 @@ footer {
 
 .wf-sentence {
     min-height: 118px;
+    max-height: 260px;
+    overflow-y: auto;
     padding: 1.2rem;
     border: 2px solid var(--wf-line);
     border-radius: 16px;
@@ -245,6 +251,17 @@ footer {
 
 .wf-choose-label {
     margin-top: 1.2rem;
+}
+
+.wf-selection-feedback {
+    margin: 0.9rem 0 0;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid #f4c978;
+    border-radius: 10px;
+    color: #8a4b08;
+    background: #fff8e8;
+    font-size: 0.88rem;
+    font-weight: 700;
 }
 
 .st-key-candidates {

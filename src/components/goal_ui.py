@@ -128,8 +128,8 @@ def render_input_form(llm):
         with st.form("goal_form", clear_on_submit=False):
             goal_text = st.text_area(
                 "Your sentence",
-                height=118,
-                max_chars=300,
+                height=156,
+                max_chars=1200,
                 label_visibility="collapsed",
                 placeholder=f"Write something in {source_lang.split(' ')[0]}…",
                 key="input_text_key",

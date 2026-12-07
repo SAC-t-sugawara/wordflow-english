@@ -76,6 +76,34 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(join_chunks(["私", "です"], "Japanese (日本語)"), "私です")
         self.assertEqual(join_chunks(["I", "am"], "English (英語)"), "I am")
 
+    def test_wrong_candidate_keeps_sentence_and_sets_friendly_feedback(self):
+        self.state.current_sentence = []
+        self.state.correct_words = ["I", "want"]
+        self.state.candidate_plan = [["I", "You"], ["want", "need"]]
+        self.state.translation_plan = ["(Start Here)", "わたし", "わたしは欲しい"]
+
+        accepted = state_manager.select_candidate("You")
+
+        self.assertFalse(accepted)
+        self.assertEqual(self.state.current_sentence, [])
+        self.assertEqual(
+            self.state.selection_feedback,
+            "Not quite. Try a different chunk.",
+        )
+
+    def test_correct_candidate_advances_without_ai_recalculation(self):
+        self.state.current_sentence = []
+        self.state.correct_words = ["I", "want"]
+        self.state.candidate_plan = [["I", "You"], ["want", "need"]]
+        self.state.translation_plan = ["(Start Here)", "わたし", "わたしは欲しい"]
+
+        accepted = state_manager.select_candidate("I")
+
+        self.assertTrue(accepted)
+        self.assertEqual(self.state.current_sentence, ["I"])
+        self.assertEqual(self.state.selection_feedback, "")
+        self.assertEqual(self.state.candidates, ["want", "need"])
+
 
 if __name__ == "__main__":
     unittest.main()

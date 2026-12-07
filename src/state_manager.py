@@ -20,6 +20,7 @@ SESSION_DEFAULTS = {
     "correct_words": [],
     "feedback": "",
     "error_message": "",
+    "selection_feedback": "",
     "processing": False,
 }
 
@@ -51,6 +52,7 @@ def start_puzzle(goal_text: str, source_lang: str, target_lang: str, puzzle: dic
     st.session_state.feedback = ""
     st.session_state.show_ghost = False
     st.session_state.error_message = ""
+    st.session_state.selection_feedback = ""
     st.session_state.processing = False
     sync_local_step()
     st.session_state.step = 1
@@ -81,6 +83,22 @@ def sync_local_step():
         )
     else:
         st.session_state.ghost_text = "🎉 Complete!"
+
+
+def select_candidate(word: str) -> bool:
+    step_index = len(st.session_state.current_sentence)
+    if step_index >= len(st.session_state.correct_words):
+        return False
+
+    expected = st.session_state.correct_words[step_index]
+    if word.casefold() != expected.casefold():
+        st.session_state.selection_feedback = "Not quite. Try a different chunk."
+        return False
+
+    st.session_state.current_sentence.append(word)
+    st.session_state.selection_feedback = ""
+    sync_local_step()
+    return True
 
 
 def reset_session_state():

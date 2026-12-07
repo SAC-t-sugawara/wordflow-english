@@ -106,7 +106,7 @@ def _validated_puzzle(payload: dict, target_lang: str = "English") -> dict:
     candidates = payload.get("candidate_plan")
     translations = payload.get("translation_plan")
 
-    if not isinstance(chunks, list) or not 1 <= len(chunks) <= 30:
+    if not isinstance(chunks, list) or not 1 <= len(chunks) <= 50:
         raise ValueError("Invalid puzzle chunk list")
     chunks = [str(chunk).strip() for chunk in chunks if str(chunk).strip()]
     if not chunks:
@@ -203,6 +203,8 @@ Return one valid JSON object only, with this exact shape:
 
 Rules:
 {continuation_rule}- "chunks" forms one natural complete translation.
+- Split normal sentences into 1-3 word chunks. For diary entries or text longer than 180
+  characters, prefer 2-5 word chunks and keep the complete puzzle within 35 steps.
 - Each step in "candidate_plan" must correspond to the chunk at the same index.
 - Each candidate list must contain exactly six short options, including the correct chunk.
 - Candidates must be plausible mistakes in the current grammatical position.
@@ -216,7 +218,7 @@ Rules:
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=0.2,
-                max_output_tokens=1400,
+                max_output_tokens=6000,
                 response_mime_type="application/json",
             ),
         )

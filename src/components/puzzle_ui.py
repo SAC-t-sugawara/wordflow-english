@@ -8,7 +8,7 @@ from src.components.goal_ui import render_current_goal
 from src.components.trans_ui import render_translation_area
 from src.llm_engine import generate_feedback, generate_puzzle
 from src.language_utils import join_chunks
-from src.state_manager import reset_session_state, sync_local_step
+from src.state_manager import reset_session_state, select_candidate, sync_local_step
 
 
 def _rerun_fragment():
@@ -33,6 +33,7 @@ def _replace_route(llm):
         return True
 
     st.session_state.error_message = ""
+    st.session_state.selection_feedback = ""
     try:
         puzzle = generate_puzzle(llm, st.session_state.goal_text, current_sentence)
     except RuntimeError as error:
@@ -108,6 +109,12 @@ def render_puzzle_area(llm):
                             _replace_route(llm)
                         _rerun_fragment()
 
+                if st.session_state.selection_feedback:
+                    st.markdown(
+                        f"<div class='wf-selection-feedback'>↩ {html.escape(st.session_state.selection_feedback)}</div>",
+                        unsafe_allow_html=True,
+                    )
+
                 if st.session_state.candidates:
                     st.markdown(
                         "<div class='wf-section-label wf-choose-label'>CHOOSE THE NEXT CHUNK</div>",
@@ -125,9 +132,8 @@ def render_puzzle_area(llm):
                                         key=f"candidate_{len(st.session_state.current_sentence)}_{index}_{word}",
                                         use_container_width=True,
                                     ):
-                                        st.session_state.current_sentence.append(word)
-                                        with st.spinner("Building the next step…"):
-                                            _replace_route(llm)
+                                        if not select_candidate(word):
+                                            st.toast("Not quite — try another chunk.", icon="↩️")
                                         _rerun_fragment()
                 elif not st.session_state.error_message:
                     st.success("Your sentence has reached the end. Review it or finish the puzzle.")
@@ -142,6 +148,7 @@ def render_puzzle_area(llm):
                         ):
                             st.session_state.current_sentence.pop()
                             st.session_state.error_message = ""
+                            st.session_state.selection_feedback = ""
                             _replace_route(llm)
                             _rerun_fragment()
                     with hint_col:
@@ -154,7 +161,11 @@ def render_puzzle_area(llm):
                             "Finish ✓",
                             type="primary",
                             use_container_width=True,
-                            disabled=not st.session_state.current_sentence,
+                            disabled=(
+                                not st.session_state.current_sentence
+                                or len(st.session_state.current_sentence)
+                                < len(st.session_state.correct_words)
+                            ),
                         ):
                             with st.spinner("Your AI teacher is reviewing…"):
                                 st.session_state.feedback = generate_feedback(
@@ -175,6 +186,7 @@ def render_puzzle_area(llm):
                         submit_manual = st.form_submit_button("Add to sentence", use_container_width=True)
                     if submit_manual and manual_word.strip():
                         st.session_state.current_sentence.extend(manual_word.strip().split())
+                        st.session_state.selection_feedback = ""
                         with st.spinner("Adapting the puzzle to your sentence…"):
                             _replace_route(llm)
                         _rerun_fragment()
