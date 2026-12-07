@@ -88,8 +88,9 @@ class StateManagerTests(unittest.TestCase):
         self.assertEqual(self.state.current_sentence, [])
         self.assertEqual(
             self.state.selection_feedback,
-            "Not quite. Try a different chunk.",
+            "Hint: think about the action and word order in your goal.",
         )
+        self.assertEqual(self.state.last_selected_chunk, "")
 
     def test_correct_candidate_advances_without_ai_recalculation(self):
         self.state.current_sentence = []
@@ -102,6 +103,7 @@ class StateManagerTests(unittest.TestCase):
         self.assertTrue(accepted)
         self.assertEqual(self.state.current_sentence, ["I"])
         self.assertEqual(self.state.selection_feedback, "")
+        self.assertEqual(self.state.last_selected_chunk, "I")
         self.assertEqual(self.state.candidates, ["want", "need"])
 
 

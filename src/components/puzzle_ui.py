@@ -57,14 +57,16 @@ def _try_alternative(llm, word: str) -> bool:
     except InvalidPuzzlePathError:
         sync_local_step()
         st.session_state.selection_feedback = (
-            f"“{word}” changes the intended meaning here. Try another chunk."
+            f"Hint: “{word}” changes the intended meaning. Look for a chunk that matches the goal’s action."
         )
+        st.session_state.last_selected_chunk = ""
         return False
     except RuntimeError:
         sync_local_step()
         st.session_state.selection_feedback = (
             "We couldn’t check that alternative. The original sentence is unchanged; try again."
         )
+        st.session_state.last_selected_chunk = ""
         return False
 
     st.session_state.current_sentence = alternative_sentence
@@ -73,6 +75,7 @@ def _try_alternative(llm, word: str) -> bool:
     st.session_state.translation_plan = puzzle["translation_plan"]
     st.session_state.error_message = ""
     st.session_state.selection_feedback = ""
+    st.session_state.last_selected_chunk = word
     sync_local_step()
     st.toast("That works too — continuing with your sentence.", icon="✅")
     return True
@@ -111,6 +114,16 @@ def render_puzzle_area(llm):
         with game:
             with st.container(key="puzzle-card", border=True):
                 st.markdown("<div class='wf-section-label'>YOUR SENTENCE</div>", unsafe_allow_html=True)
+                if st.session_state.last_selected_chunk:
+                    st.markdown(
+                        (
+                            "<div class='wf-step-badge'>"
+                            "✓ Added <strong>"
+                            f"{html.escape(st.session_state.last_selected_chunk)}"
+                            "</strong></div>"
+                        ),
+                        unsafe_allow_html=True,
+                    )
                 current = html.escape(
                     join_chunks(
                         st.session_state.current_sentence,
@@ -141,7 +154,7 @@ def render_puzzle_area(llm):
 
                 if st.session_state.selection_feedback:
                     st.markdown(
-                        f"<div class='wf-selection-feedback'>↩ {html.escape(st.session_state.selection_feedback)}</div>",
+                        f"<div class='wf-selection-feedback'>💡 {html.escape(st.session_state.selection_feedback)}</div>",
                         unsafe_allow_html=True,
                     )
 
@@ -184,6 +197,7 @@ def render_puzzle_area(llm):
                             st.session_state.current_sentence.pop()
                             st.session_state.error_message = ""
                             st.session_state.selection_feedback = ""
+                            st.session_state.last_selected_chunk = ""
                             _replace_route(llm)
                             _rerun_fragment()
                     with hint_col:
@@ -223,6 +237,7 @@ def render_puzzle_area(llm):
                     if submit_manual and manual_word.strip():
                         st.session_state.current_sentence.extend(manual_word.strip().split())
                         st.session_state.selection_feedback = ""
+                        st.session_state.last_selected_chunk = manual_word.strip()
                         with st.spinner("Adapting the puzzle to your sentence…"):
                             _replace_route(llm)
                         _rerun_fragment()

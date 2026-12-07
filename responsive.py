@@ -247,6 +247,24 @@ footer {
     overflow-wrap: anywhere;
 }
 
+.wf-step-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: -0.25rem 0 0.6rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid #b8d8cd;
+    border-radius: 999px;
+    color: #256b55;
+    background: #eef9f5;
+    font-size: 0.78rem;
+    animation: wf-step-in 320ms ease-out;
+}
+
+.wf-step-badge strong {
+    color: #165442;
+}
+
 .wf-sentence-current {
     color: var(--wf-text);
     font-weight: 800;
@@ -266,14 +284,15 @@ footer {
     padding: 0.7rem 0.85rem;
     border: 1px solid #c9d8f6;
     border-radius: 10px;
-    color: #36598f;
-    background: #f1f6ff;
+    color: #4e4a88;
+    background: #f5f3ff;
     font-size: 0.88rem;
     font-weight: 700;
 }
 
 .st-key-candidates {
     margin: 0.25rem 0 1rem;
+    animation: wf-candidates-in 220ms ease-out;
 }
 
 .st-key-candidates [data-testid="stButton"] button {
@@ -445,6 +464,16 @@ iframe {
         transition: none !important;
         animation: none !important;
     }
+}
+
+@keyframes wf-step-in {
+    from { opacity: 0; transform: translateY(5px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes wf-candidates-in {
+    from { opacity: 0.45; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 </style>
 """
